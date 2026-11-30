@@ -128,7 +128,7 @@ Run the following to install:
 .. code-block:: bash
 
   $ python
-  $ pip install snntorch
+  $ pip install git+https://github.com/jeshraghian/snntorch
 
 To install snnTorch from source instead::
 
@@ -143,7 +143,7 @@ To install snntorch with conda::
 
 To install for an Intelligent Processing Units (IPU) based build using Graphcore's accelerators::
 
-  $ pip install snntorch-ipu
+  $ pip install git+https://github.com/jeshraghian/snntorch
     
 
 API & Examples 
