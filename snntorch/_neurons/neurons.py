@@ -240,18 +240,7 @@ class SpikingNeuron(nn.Module):
         self._graded_spikes_buffer(
             graded_spikes_factor, learn_graded_spikes_factor
         )
-
-        # reset buffer
-        try:
-            # if reset_mechanism_val is loaded from .pt, override
-            # reset_mechanism
-            if torch.is_tensor(self.reset_mechanism_val):
-                self.reset_mechanism = list(type(self).reset_dict)[
-                    self.reset_mechanism_val
-                ]
-        except AttributeError:
-            # reset_mechanism_val has not yet been created, create it
-            self._reset_mechanism_buffer(reset_mechanism)
+        self._reset_mechanism_buffer(reset_mechanism)
 
     def _graded_spikes_buffer(
         self, graded_spikes_factor, learn_graded_spikes_factor
@@ -289,6 +278,14 @@ class SpikingNeuron(nn.Module):
         else:
             self.register_buffer("V", V)
 
+    def _load_from_state_dict(self, *args, **kwargs):
+        """Overwrites _load_from_state_dict to ensure that reset_mechanism
+        is set correctly when loading from a state_dict."""
+        super()._load_from_state_dict(*args, **kwargs)
+        self.reset_mechanism = list(type(self).reset_dict)[
+            self.reset_mechanism_val
+        ]
+
     @property
     def reset_mechanism(self):
         """If reset_mechanism is modified, reset_mechanism_val is triggered
@@ -296,7 +293,7 @@ class SpikingNeuron(nn.Module):
         return self._reset_mechanism
 
     @reset_mechanism.setter
-    def reset_mechanism(self, new_reset_mechanism):
+    def reset_mechanism(self, new_reset_mechanism: str):
         self._reset_cases(new_reset_mechanism)
         self.reset_mechanism_val = torch.as_tensor(
             type(self).reset_dict[new_reset_mechanism]
