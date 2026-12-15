@@ -45,3 +45,29 @@ class TestAcc:
 
         assert pop_code.dtype == torch.float64
         assert accuracy == 1.0
+
+    def test_population_counts_preserve_binary_spikes(self):
+        # Narrow counts collapse to True or wrap around.
+        for dtype, steps in [
+            (torch.bool, 3),
+            (torch.uint8, 256),
+            (torch.int8, 128),
+        ]:
+            spikes = torch.zeros((steps, 2, 4), dtype=dtype)
+            spikes[0, 0, 0] = 1
+            spikes[:, 0, 2] = 1
+            spikes[0, 1, 3] = 1
+            spikes[:, 1, 1] = 1
+
+            counts = acc._population_code(spikes, num_classes=2, num_outputs=4)
+            expected = torch.tensor([[1, steps], [steps, 1]])
+            torch.testing.assert_close(counts, expected)
+            assert (
+                acc.accuracy_rate(
+                    spikes,
+                    torch.tensor([1, 0]),
+                    population_code=True,
+                    num_classes=2,
+                )
+                == 1.0
+            )
