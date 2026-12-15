@@ -90,21 +90,7 @@ def _population_code(spk_out, num_classes, num_outputs):
             f"``num_outputs {num_outputs} must be a factor of num_classes "
             f"{num_classes}."
         )
-    # device = "cpu"
-    # if spk_out.is_cuda:
-    #     device = "cuda"
-    device = spk_out.device
-    pop_code = torch.zeros(tuple([spk_out.size(1)] + [num_classes]), dtype=spk_out.dtype).to(device)
-    for idx in range(num_classes):
-        pop_code[:, idx] = (
-            spk_out[
-                :,
-                :,
-                int(num_outputs * idx / num_classes) : int(
-                    num_outputs * (idx + 1) / num_classes
-                ),
-            ]
-            .sum(-1)
-            .sum(0)
-        )
-    return pop_code
+    # Keep the reduction dtype: casting counts back to bool loses their
+    # magnitude, and narrow integer spike trains can overflow.
+    groups = spk_out.unflatten(-1, (num_classes, num_outputs // num_classes))
+    return groups.sum(-1).sum(0)
