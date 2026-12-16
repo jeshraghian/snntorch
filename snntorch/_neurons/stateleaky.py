@@ -215,6 +215,11 @@ class StateLeaky(LIF):
         else:
             self.register_buffer("tau", tau)
 
+    def _build_kernel(self, time_steps, channels):
+        """Return a causal kernel of shape (channels, 1, kernel_size)."""
+        tau = self.tau.to(time_steps.device).view(-1, 1, 1)
+        return torch.exp(-time_steps / tau).expand(channels, 1, -1)
+
     def _base_state_function(self, input_):
         num_steps, batch, channels = input_.shape
         input_ = input_.permute(1, 2, 0)
@@ -233,21 +238,7 @@ class StateLeaky(LIF):
         )
         assert time_steps.shape == (1, 1, kernel_size)
 
-        # single channel case
-        if self.tau.shape == () or self.tau.shape == (1,):
-            # tau is scalar, broadcast across channels
-            tau = self.tau.to(device)
-            decay_filter = torch.exp(-time_steps / tau).expand(
-                channels, 1, kernel_size
-            )
-        else:
-            # tau is (channels,), reshape to (channels, 1, 1) so it broadcasts correctly
-            tau = self.tau.to(device).view(channels, 1, 1)
-            assert tau.shape == (channels, 1, 1)
-            decay_filter = torch.exp(
-                -time_steps / tau
-            )  # directly (channels, 1, kernel_size)
-
+        decay_filter = self._build_kernel(time_steps, channels)
         assert decay_filter.shape == (channels, 1, kernel_size)
         assert input_.shape == (batch, channels, num_steps)
 
