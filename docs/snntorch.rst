@@ -26,7 +26,10 @@ At present, the neurons available in :mod:`snntorch` are variants of the Leaky I
 * **Alpha** - Alpha Membrane Model
 
 Neuron models that accelerate training require passing data in parallel. Available neurons include:
+
 * **LeakyParallel** - 1st Order Leaky Integrate-and-Fire Neuron
+* **StateLeaky** - Uses an exponential decay kernel.
+* **ComplexStateLeaky** - Multiplies the exponential decay by a cosine with a fixed or learnable frequency.
 
 Connection primitives:
 

@@ -15,6 +15,7 @@ __neuron__ = [
     "leaky",
     "linearleaky",
     "stateleaky",
+    "complexstateleaky",
     "leakyparallel",
     "rleaky",
     "rsynaptic",
@@ -34,6 +35,7 @@ from .lapicque import Lapicque
 from .leaky import Leaky
 from .linearleaky import LinearLeaky
 from .stateleaky import StateLeaky
+from .complexstateleaky import ComplexStateLeaky
 from .associative import AssociativeLeaky
 from .synaptic import Synaptic
 
