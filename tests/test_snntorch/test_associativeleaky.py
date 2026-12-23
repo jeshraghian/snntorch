@@ -243,3 +243,31 @@ def test_fixture_smoke(
     assert isinstance(assoc_explicit_noq, AssociativeLeaky)
     assert isinstance(assoc_fromN_q, AssociativeLeaky)
     assert isinstance(assoc_fromN_noq, AssociativeLeaky)
+
+
+# -----------------------
+# Recurrence: S_t = S_{t-1} diag(alpha_t) + v_t k_t^T
+# -----------------------
+@pytest.mark.parametrize("T", [1, 2, 7, 64, 65])
+def test_state_matches_recurrence_on_long_sequences(T):
+    torch.manual_seed(0)
+    model = AssociativeLeaky(
+        in_dim=3,
+        d_value=2,
+        d_key=4,
+        num_spiking_neurons=8,
+        use_q_projection=False,
+    ).double()
+    model.output = False  # return the state rather than spikes
+    x = torch.randn(T, 2, 3, dtype=torch.float64)
+
+    v, k = model.to_v(x), model.to_k(x)
+    alpha = torch.sigmoid(model.to_alpha(x))
+    state = torch.zeros(2, 2, 4, dtype=torch.float64)
+    expected = []
+    for t in range(T):
+        write = v[t].unsqueeze(2) * k[t].unsqueeze(1)
+        state = state * alpha[t].unsqueeze(1) + write
+        expected.append(state.flatten(1))
+
+    assert torch.allclose(model(x), torch.stack(expected))

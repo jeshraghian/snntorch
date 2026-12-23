@@ -30,6 +30,30 @@ def _validate_inputs(
     return
 
 
+def _decayed_cumsum(writes, decay):
+    """Return S_t = S_{t-1} * decay_t + writes_t along dim 0, with S_{-1} = 0.
+
+    Neighbouring steps are merged in pairs and the half-length sequence is
+    solved recursively, which stays vectorized without dividing by the
+    cumulative decay (that vanishes on long sequences).
+    """
+    T = writes.shape[0]
+    if T <= 1:
+        return writes
+
+    pairs = T // 2 * 2
+    odd = _decayed_cumsum(
+        writes[0:pairs:2] * decay[1:pairs:2] + writes[1:pairs:2],
+        decay[1:pairs:2] * decay[0:pairs:2],
+    )  # states at steps 1, 3, 5, ...
+    even = odd[: (T - 1) // 2] * decay[2::2] + writes[2::2]  # steps 2, 4, ...
+    even = torch.cat([writes[:1], even])
+
+    half = len(odd)
+    states = torch.stack([even[:half], odd], dim=1).flatten(0, 1)
+    return torch.cat([states, even[half:]])  # last step when T is odd
+
+
 class AssociativeLeaky(SpikingNeuron):
     def __init__(
         self,
@@ -160,21 +184,9 @@ class AssociativeLeaky(SpikingNeuron):
         # outer-product writes per step: v_t k_t^T -> (T,B,d,n)
         outer = torch.einsum("tbd,tbn->tbdn", v, k)  # (T,B,d,n)
 
-        # decay weights via cumprod in log-space
-        log_a = (alpha.clamp_min(self.eps)).log()  # (T,B,n)
-        log_cumprod = torch.cumsum(log_a, dim=0)  # (T,B,n)
-        cumprod = log_cumprod.exp()  # (T,B,n)
-
-        # divide (per write r) by its own prefix p_r
-        inv_prefix = 1.0 / (cumprod + 1e-8)  # (T,B,n)
-        inv_prefix = inv_prefix.unsqueeze(2).expand(-1, -1, d, -1)  # (T,B,d,n)
-        scaled_writes = outer * inv_prefix  # (T,B,d,n)
-
         # state accumulation
-        S_scaled = torch.cumsum(scaled_writes, dim=0)  # (T,B,d,n)
-        S_local = S_scaled * cumprod.unsqueeze(2).expand(
-            -1, -1, d, -1
-        )  # (T,B,d,n)
+        decay = alpha.clamp_min(self.eps).unsqueeze(2)  # (T,B,1,n)
+        S_local = _decayed_cumsum(outer, decay)  # (T,B,d,n)
 
         # capture S-level mem/spk
         S_flat = S_local.reshape(T, B, d * n)  # (T,B,d*n)

@@ -17,6 +17,8 @@ Unreleased
 * Preserve custom negative on/off target values in rate encoding, including
   delayed targets used for membrane-potential training.
 
+* Fix AssociativeLeaky attenuating or dropping new writes on long sequences.
+
 0.1.2 (2021-02-11)
 ^^^^^^^^^^^^^^^^^^^
 
