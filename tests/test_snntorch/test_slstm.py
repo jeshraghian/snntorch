@@ -131,3 +131,38 @@ class TestSLSTM:
         explanation = dynamo.explain(slstm_instance_surrogate)(input_[0])
 
         assert explanation.graph_break_count == 0
+
+    @pytest.mark.parametrize("input_size, hidden_size", [(1, 2), (3, 3)])
+    @pytest.mark.parametrize("batch_shape", [(4,), ()])
+    def test_slstm_keeps_states(self, input_size, hidden_size, batch_shape):
+        slstm = snn.SLSTM(input_size, hidden_size)
+        x = torch.rand(*batch_shape, input_size)
+        syn = torch.rand(*batch_shape, hidden_size)
+        mem = torch.rand(*batch_shape, hidden_size)
+
+        mem_ref, syn_ref = slstm.lstm_cell(x, (mem, syn))
+        _, syn_out, mem_out = slstm(x, syn, mem)
+
+        assert torch.equal(syn_out, syn_ref)
+        assert torch.equal(mem_out, mem_ref)
+
+    @pytest.mark.parametrize("reset_mechanism", ["none", "subtract", "zero"])
+    def test_slstm_gradient_through_time(self, reset_mechanism):
+        slstm = snn.SLSTM(
+            1, 2, init_hidden=True, reset_mechanism=reset_mechanism
+        )
+        first = torch.rand(4, 1, requires_grad=True)
+
+        slstm(first)
+        slstm(torch.rand(4, 1))
+        slstm.mem.sum().backward()
+
+        assert first.grad.abs().sum() > 0
+
+    def test_slstm_new_batch_size(self):
+        slstm = snn.SLSTM(1, 2, init_hidden=True)
+
+        slstm(torch.rand(4, 1))
+        spk = slstm(torch.rand(3, 1))
+
+        assert spk.shape == (3, 2)
