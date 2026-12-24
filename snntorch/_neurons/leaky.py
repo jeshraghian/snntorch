@@ -138,6 +138,9 @@ class Leaky(LIF):
 
     """
 
+    # Names of the tensors that detach_hidden and reset_hidden act on.
+    _hidden_states = ("mem",)
+
     def __init__(
         self,
         beta,
@@ -258,7 +261,10 @@ class Leaky(LIF):
 
         for layer in range(len(cls.instances)):
             if isinstance(cls.instances[layer], Leaky):
-                cls.instances[layer].mem.detach_()
+                for name in cls.instances[layer]._hidden_states:
+                    state = getattr(cls.instances[layer], name)
+                    if state is not None:
+                        state.detach_()
 
     @classmethod
     def reset_hidden(cls):
@@ -267,7 +273,11 @@ class Leaky(LIF):
         Assumes hidden states have a batch dimension already."""
         for layer in range(len(cls.instances)):
             if isinstance(cls.instances[layer], Leaky):
-                cls.instances[layer].mem = torch.zeros_like(
-                    cls.instances[layer].mem,
-                    device=cls.instances[layer].mem.device,
-                )
+                for name in cls.instances[layer]._hidden_states:
+                    state = getattr(cls.instances[layer], name)
+                    if state is not None:
+                        setattr(
+                            cls.instances[layer],
+                            name,
+                            torch.zeros_like(state, device=state.device),
+                        )

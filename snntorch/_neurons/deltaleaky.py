@@ -9,6 +9,9 @@ class DeltaLeaky(Leaky):
     change in membrane potential exceeds a certain threshold. It accepts the
     same arguments as the standard Leaky class.
     '''
+
+    _hidden_states = ("mem", "mem_prev")
+
     def __init__(self, delta_threshold=1.0, *args, **kwargs):
         super().__init__(*args, **kwargs)
 

@@ -4,6 +4,7 @@
 
 import pytest
 from snntorch._neurons.deltaleaky import DeltaLeaky
+from snntorch._neurons.leaky import Leaky
 import torch
 
 
@@ -49,3 +50,31 @@ class TestDeltaLeakyCore:
         high_spikes = count_spikes(delta_high)
 
         assert low_spikes >= high_spikes, "Higher threshold produced more spikes, should be less"
+
+    @pytest.mark.parametrize("cls", [DeltaLeaky, Leaky])
+    def test_detach_and_reset_hidden(self, cls):
+        """Both states are detached and cleared, also through the parent"""
+        delta = DeltaLeaky(beta=0.5, init_hidden=True)
+        x = torch.ones(1, 1, requires_grad=True)
+        delta(x)
+        delta(x)
+        assert delta.mem_prev.grad_fn is not None
+
+        cls.detach_hidden()
+        assert delta.mem.grad_fn is None
+        assert delta.mem_prev.grad_fn is None
+
+        cls.reset_hidden()
+        assert delta.mem.item() == 0
+        assert delta.mem_prev.item() == 0
+
+    @pytest.mark.parametrize("cls", [DeltaLeaky, Leaky])
+    def test_hidden_methods_before_first_step(self, cls):
+        """A neuron without states yet does not raise an error"""
+        delta = DeltaLeaky(beta=0.5, init_hidden=True)
+
+        cls.detach_hidden()
+        cls.reset_hidden()
+
+        assert delta.mem is None
+        assert delta.mem_prev is None
