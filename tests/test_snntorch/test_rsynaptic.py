@@ -16,8 +16,8 @@ def input_():
 
 
 @pytest.fixture(scope="module")
-def spiking_input_():
-    return torch.Tensor([1.2, 0]).unsqueeze(-1)
+def large_input_():
+    return torch.Tensor([3.2, 0, 0]).unsqueeze(-1)
 
 
 @pytest.fixture(scope="module")
@@ -63,18 +63,18 @@ class TestRSynaptic:
         assert spk_rec[0] == spk_rec[1]
 
     @pytest.mark.parametrize(
-        ("mechanism", "reset_delay", "expected_mem"),
+        ("mechanism", "reset_delay", "expected_spk", "expected_mem"),
         [
-            ("subtract", True, [1.2, 0.72]),
-            ("zero", True, [1.2, 0.7]),
-            ("none", True, [1.2, 0.82]),
-            ("subtract", False, [0.2, 0.72]),
-            ("zero", False, [0.0, 0.7]),
-            ("none", False, [1.2, 0.82]),
+            ("subtract", True, [1, 1, 1], [3.2, 1.92, 1.042]),
+            ("zero", True, [1, 1, 0], [3.2, 1.7, 0.95]),
+            ("none", True, [1, 1, 1], [3.2, 2.02, 1.152]),
+            ("subtract", False, [1, 1, 1], [2.2, 0.92, 0.042]),
+            ("zero", False, [1, 1, 0], [0.0, 0.0, 0.95]),
+            ("none", False, [1, 1, 1], [3.2, 2.02, 1.152]),
         ],
     )
     def test_rsynaptic_reset(
-        self, mechanism, reset_delay, expected_mem, spiking_input_
+        self, mechanism, reset_delay, expected_spk, expected_mem, large_input_
     ):
         neuron = snn.RSynaptic(
             alpha=0.5,
@@ -88,19 +88,26 @@ class TestRSynaptic:
         syn = torch.zeros(1)
         mem = torch.zeros(1)
 
-        for i, expected in enumerate(expected_mem):
-            spk, syn, mem = neuron(spiking_input_[i], spk, syn, mem)
+        for i, (expected_spk_, expected_mem_) in enumerate(
+            zip(expected_spk, expected_mem)
+        ):
+            spk, syn, mem = neuron(large_input_[i], spk, syn, mem)
 
-            assert spk.item() == pytest.approx(1 if i == 0 else 0)
-            assert mem.item() == pytest.approx(expected)
+            assert spk.item() == pytest.approx(expected_spk_)
+            assert mem.item() == pytest.approx(expected_mem_, abs=1e-6)
 
     def test_rsynaptic_reset_setter(self, rsynaptic_instance):
         for val, mechanism in enumerate(RESET_MECHANISMS):
             rsynaptic_instance.reset_mechanism = mechanism
             assert rsynaptic_instance.reset_mechanism_val == val
 
-    @pytest.mark.parametrize("mechanism", RESET_MECHANISMS)
-    def test_rsynaptic_init_hidden(self, mechanism, spiking_input_):
+    @pytest.mark.parametrize(
+        ("mechanism", "expected_last_spk"),
+        [("subtract", 1), ("zero", 0), ("none", 1)],
+    )
+    def test_rsynaptic_init_hidden(
+        self, mechanism, expected_last_spk, large_input_
+    ):
         hidden_instance = snn.RSynaptic(
             alpha=0.5,
             beta=0.1,
@@ -111,11 +118,11 @@ class TestRSynaptic:
         )
         spk_rec = []
 
-        for i in range(2):
-            spk_rec.append(hidden_instance(spiking_input_[i]))
+        for i in range(3):
+            spk_rec.append(hidden_instance(large_input_[i]))
 
         assert spk_rec[0].item() == pytest.approx(1)
-        assert spk_rec[1].item() == pytest.approx(0)
+        assert spk_rec[-1].item() == pytest.approx(expected_last_spk)
 
     def test_rsynaptic_cases(self, rsynaptic_hidden_instance, input_):
         with pytest.raises(TypeError):

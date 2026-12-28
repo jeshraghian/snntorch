@@ -223,8 +223,9 @@ class Synaptic(LIF):
         if not self.mem.shape == input_.shape:
             self.mem = torch.zeros_like(input_, device=self.mem.device)
 
-        reset = self.mem_reset(self.mem)  # S[t]
-        self.mem = self.reset_function(reset)  # U[t] after reset
+        if self.reset_delay:
+            reset = self.mem_reset(self.mem)  # S[t]
+            self.mem = self.reset_function(reset)  # U[t] after reset
         self.syn, self.mem = self.base_state_function(
             input_
         )  # syn[t+1], U[t+1]
@@ -241,11 +242,8 @@ class Synaptic(LIF):
             spk = self.fire(self.mem)
 
         if not self.reset_delay:
-            # reset membrane potential _right_ after spike
-            do_reset = (
-                spk / self.graded_spikes_factor - reset
-            )  # avoid double reset
-            self.mem = self.reset_function(do_reset)  # U[t+1] after reset
+            reset = spk / self.graded_spikes_factor  # S[t+1]
+            self.mem = self.reset_function(reset)  # U[t+1] after reset
 
         if self.output:
             return spk, self.syn, self.mem

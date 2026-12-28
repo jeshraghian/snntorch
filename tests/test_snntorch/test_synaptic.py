@@ -16,8 +16,8 @@ def input_():
 
 
 @pytest.fixture(scope="module")
-def spiking_input_():
-    return torch.Tensor([1.2, 0]).unsqueeze(-1)
+def large_input_():
+    return torch.Tensor([3.2, 0, 0]).unsqueeze(-1)
 
 
 @pytest.fixture(scope="module")
@@ -54,18 +54,18 @@ class TestSynaptic:
         assert spk_rec[0] == spk_rec[1]
 
     @pytest.mark.parametrize(
-        ("mechanism", "reset_delay", "expected_mem"),
+        ("mechanism", "reset_delay", "expected_spk", "expected_mem"),
         [
-            ("subtract", True, [1.2, 0.62]),
-            ("zero", True, [1.2, 0.6]),
-            ("none", True, [1.2, 0.72]),
-            ("subtract", False, [0.2, 0.62]),
-            ("zero", False, [0.0, 0.6]),
-            ("none", False, [1.2, 0.72]),
+            ("subtract", True, [1, 1, 0], [3.2, 1.82, 0.882]),
+            ("zero", True, [1, 1, 0], [3.2, 1.6, 0.8]),
+            ("none", True, [1, 1, 0], [3.2, 1.92, 0.992]),
+            ("subtract", False, [1, 1, 0], [2.2, 0.82, 0.882]),
+            ("zero", False, [1, 1, 0], [0.0, 0.0, 0.8]),
+            ("none", False, [1, 1, 0], [3.2, 1.92, 0.992]),
         ],
     )
     def test_synaptic_reset(
-        self, mechanism, reset_delay, expected_mem, spiking_input_
+        self, mechanism, reset_delay, expected_spk, expected_mem, large_input_
     ):
         neuron = snn.Synaptic(
             alpha=0.5,
@@ -76,11 +76,13 @@ class TestSynaptic:
         syn = torch.zeros(1)
         mem = torch.zeros(1)
 
-        for i, expected in enumerate(expected_mem):
-            spk, syn, mem = neuron(spiking_input_[i], syn, mem)
+        for i, (expected_spk_, expected_mem_) in enumerate(
+            zip(expected_spk, expected_mem)
+        ):
+            spk, syn, mem = neuron(large_input_[i], syn, mem)
 
-            assert spk.item() == pytest.approx(1 if i == 0 else 0)
-            assert mem.item() == pytest.approx(expected)
+            assert spk.item() == pytest.approx(expected_spk_)
+            assert mem.item() == pytest.approx(expected_mem_, abs=1e-6)
 
     def test_synaptic_reset_setter(self, synaptic_instance):
         for val, mechanism in enumerate(RESET_MECHANISMS):
@@ -88,7 +90,7 @@ class TestSynaptic:
             assert synaptic_instance.reset_mechanism_val == val
 
     @pytest.mark.parametrize("mechanism", RESET_MECHANISMS)
-    def test_synaptic_init_hidden(self, mechanism, spiking_input_):
+    def test_synaptic_init_hidden(self, mechanism, large_input_):
         hidden_instance = snn.Synaptic(
             alpha=0.5,
             beta=0.1,
@@ -97,11 +99,11 @@ class TestSynaptic:
         )
         spk_rec = []
 
-        for i in range(2):
-            spk_rec.append(hidden_instance(spiking_input_[i]))
+        for i in range(3):
+            spk_rec.append(hidden_instance(large_input_[i]))
 
         assert spk_rec[0].item() == pytest.approx(1)
-        assert spk_rec[1].item() == pytest.approx(0)
+        assert spk_rec[-1].item() == pytest.approx(0)
 
     def test_synaptic_cases(self, synaptic_hidden_instance, input_):
         with pytest.raises(TypeError):

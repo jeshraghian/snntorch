@@ -318,8 +318,9 @@ class RLeaky(LIF):
         # self.beta.clamp_min(0)), giving actual time constants instead of
         # values in [0, 1] as initial beta beta = self.beta.clamp(0, 1)
 
-        reset = self.mem_reset(self.mem)  # S[t]
-        self.mem = self.reset_function(reset)  # U[t] after reset
+        if self.reset_delay:
+            reset = self.mem_reset(self.mem)  # S[t]
+            self.mem = self.reset_function(reset)  # U[t] after reset
         self.mem = self.base_state_function(input_)  # U[t+1]
 
         if self.state_quant:
@@ -331,10 +332,8 @@ class RLeaky(LIF):
             self.spk = self.fire(self.mem)
 
         if not self.reset_delay:
-            do_reset = (
-                self.spk / self.graded_spikes_factor - reset
-            )  # avoid double reset
-            self.mem = self.reset_function(do_reset)  # U[t+1] after reset
+            reset = self.spk / self.graded_spikes_factor  # S[t+1]
+            self.mem = self.reset_function(reset)  # U[t+1] after reset
 
         if self.output:
             return self.spk, self.mem

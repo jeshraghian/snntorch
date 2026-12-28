@@ -21,11 +21,7 @@ def test_instances():
 
 
 def test_save_load(tmp_path):
-    source = snn.Leaky(
-        beta=0.5, 
-        reset_mechanism='zero',
-        threshold=.5
-    )
+    source = snn.Leaky(beta=0.5, reset_mechanism="zero", threshold=0.5)
     path = tmp_path / "state.pt"
     torch.save(source.state_dict(), path)
 
@@ -36,6 +32,6 @@ def test_save_load(tmp_path):
     target.load_state_dict(torch.load(path))
 
     assert target.reset_mechanism == source.reset_mechanism
-    _, mem_source = source(torch.tensor([.5]), torch.tensor([0.6]))
-    _, mem_target = target(torch.tensor([.5]), torch.tensor([0.6]))
+    _, mem_source = source(torch.tensor([0.5]), torch.tensor([0.6]))
+    _, mem_target = target(torch.tensor([0.5]), torch.tensor([0.6]))
     assert mem_target.item() == pytest.approx(mem_source.item())
