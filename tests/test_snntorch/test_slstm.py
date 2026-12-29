@@ -166,3 +166,23 @@ class TestSLSTM:
         spk = slstm(torch.rand(3, 1))
 
         assert spk.shape == (3, 2)
+
+    @pytest.mark.parametrize("reset_mechanism", ["subtract", "zero"])
+    def test_slstm_reset_with_unequal_state_and_input_sizes(
+        self, reset_mechanism
+    ):
+        slstm = snn.SLSTM(1, 2, reset_mechanism=reset_mechanism)
+        with torch.no_grad():
+            for param in slstm.lstm_cell.parameters():
+                param.zero_()
+        x = torch.zeros(1, 1)
+        syn = torch.tensor([[2.0, 2.0]])
+        mem = torch.tensor([[2.0, 0.0]])
+
+        _, syn_out, mem_out = slstm(x, syn, mem)
+
+        # zero weights: every gate is 1/2, so syn halves and h = tanh(1) / 2
+        h = 0.3807970779778824
+        first = h - 1.0 if reset_mechanism == "subtract" else 0.0
+        torch.testing.assert_close(syn_out, torch.tensor([[1.0, 1.0]]))
+        torch.testing.assert_close(mem_out, torch.tensor([[first, h]]))
