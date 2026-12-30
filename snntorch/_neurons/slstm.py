@@ -230,15 +230,14 @@ class SLSTM(SpikingNeuron):
                 "`mem` or `syn` should not be passed as an argument while `init_hidden=True`"
             )
 
-        size = input_.size()
-        correct_shape = (size[0], self.hidden_size)
+        correct_shape = input_.shape[:-1] + (self.hidden_size,)
 
-        if not self.syn.shape == input_.shape:
+        if not self.syn.shape == correct_shape:
             self.syn = torch.zeros(
                 correct_shape, device=self.syn.device, dtype=input_.dtype
             )
 
-        if not self.mem.shape == input_.shape:
+        if not self.mem.shape == correct_shape:
             self.mem = torch.zeros(
                 correct_shape, device=self.mem.device, dtype=input_.dtype
             )
