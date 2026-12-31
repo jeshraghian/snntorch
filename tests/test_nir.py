@@ -263,6 +263,31 @@ class TestNIR:
             spk_count += lif(x)
         assert torch.all(spk_count >= 1), spk_count
 
+    def test_read_avgpool_graph(self, tmp_path):
+        """Regression test for issue #495.
+
+        Saved graphs containing AvgPool2d must survive a write/read round
+        trip. NIR 1.0.5 checked node types before inferring them when
+        loading a graph, so the pool node's types (not serialized) raised
+        ``post node avgpool has no input type``. Fixed in NIR 1.0.6.
+        """
+        graph = nir.NIRGraph(
+            nodes={
+                "input": nir.Input(input_type=np.array([1, 4, 4])),
+                "avgpool": nir.AvgPool2d(
+                    kernel_size=np.array([2, 2]),
+                    stride=np.array([2, 2]),
+                    padding=np.array([0, 0]),
+                ),
+                "output": nir.Output(output_type=np.array([1, 2, 2])),
+            },
+            edges=[("input", "avgpool"), ("avgpool", "output")],
+        )
+        path = tmp_path / "avgpool.nir"
+        nir.write(str(path), graph)
+        loaded = nir.read(str(path))
+        assert isinstance(loaded.nodes["avgpool"], nir.AvgPool2d)
+
     def test_import_conv_nir(self):
         pytest.xfail("conv2d import unsupported")
 
