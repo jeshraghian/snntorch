@@ -19,7 +19,7 @@ install_requires = [
     "pandas"]
 
 extras_require = {
-    "full": ["torch", "matplotlib", "nir", "nirtorch"]
+    "full": ["torch", "matplotlib", "nir>=1.0.6", "nirtorch"]
 }
 
 # requirements = [
