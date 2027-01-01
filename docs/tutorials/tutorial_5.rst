@@ -191,7 +191,7 @@ The backward-pass derivative used is:
 
 .. math::
 
-    \frac{\partial \tilde{S}}{\partial U} \leftarrow \frac{1}{\pi}\frac{1}{(1+[U\pi]^2)}
+    \frac{\partial \tilde{S}}{\partial U} \leftarrow \frac{1}{1+(\pi U)^2}
 
 
 where the left arrow denotes substitution.
