@@ -291,3 +291,68 @@ class TestNIR:
         y_nir, state = net(x)
         assert y_nir.shape == (4, 10), y_nir.shape
         assert torch.allclose(y_snn, y_nir)
+
+    def test_export_scalar_synaptic_roundtrip(self, tmp_path):
+        """Regression test for issue #410: scalar Synaptic params infer shapes."""
+
+        class SynapticNet(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.fc1 = torch.nn.Linear(32, 16)
+                self.lif1 = snn.Synaptic(alpha=0.5, beta=0.9)
+                self.fc2 = torch.nn.Linear(16, 4)
+                self.lif2 = snn.Synaptic(alpha=0.9, beta=0.9)
+
+            def forward(self, x):
+                cur1 = self.fc1(x)
+                spk1, _, _ = self.lif1(cur1)
+                cur2 = self.fc2(spk1)
+                spk2, _, _ = self.lif2(cur2)
+                return spk2
+
+        net = SynapticNet()
+        sample = torch.randn(32)
+        nir_graph = export_to_nir(net, sample)
+
+        assert np.array_equal(
+            nir_graph.nodes["lif1"].input_type["input"], np.array([16])
+        )
+        assert np.array_equal(
+            nir_graph.nodes["lif1"].output_type["output"], np.array([16])
+        )
+        assert np.array_equal(
+            nir_graph.nodes["lif2"].input_type["input"], np.array([4])
+        )
+        assert np.array_equal(
+            nir_graph.nodes["lif2"].output_type["output"], np.array([4])
+        )
+
+        out_file = tmp_path / "synaptic.nir"
+        nir.write(str(out_file), nir_graph)
+        reloaded = nir.read(str(out_file), type_check=True)
+        assert reloaded.nodes["lif1"].v_threshold.shape == (16,)
+        assert reloaded.nodes["lif2"].v_threshold.shape == (4,)
+
+    def test_export_scalar_leaky_roundtrip(self, tmp_path):
+        """Scalar Leaky params should also broadcast shapes for NIR export/read."""
+        net = torch.nn.Sequential(
+            torch.nn.Linear(16, 8),
+            snn.Leaky(beta=0.9, init_hidden=True),
+            torch.nn.Linear(8, 3),
+            snn.Leaky(beta=0.8, init_hidden=True, output=True),
+        )
+        sample = torch.randn(2, 16)
+        nir_graph = export_to_nir(net, sample, ignore_dims=[0])
+
+        assert np.array_equal(
+            nir_graph.nodes["1"].input_type["input"], np.array([8])
+        )
+        assert np.array_equal(
+            nir_graph.nodes["3"].output_type["output"], np.array([3])
+        )
+
+        out_file = tmp_path / "leaky.nir"
+        nir.write(str(out_file), nir_graph)
+        reloaded = nir.read(str(out_file), type_check=True)
+        assert reloaded.nodes["1"].v_threshold.shape == (8,)
+        assert reloaded.nodes["3"].v_threshold.shape == (3,)

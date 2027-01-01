@@ -233,6 +233,74 @@ def _extract_snntorch_module(module: torch.nn.Module) -> Optional[nir.NIRNode]:
         return None
 
 
+def _broadcast_scalar_neuron_nodes(nir_graph: nir.NIRGraph) -> None:
+    """Broadcast 0-d scalar parameters on NIR LIF/CubaLIF nodes to match incoming shapes."""
+    changed = True
+    while changed:
+        changed = False
+        for pre_key, post_key in nir_graph.edges:
+            pre_node = nir_graph.nodes.get(pre_key)
+            post_node = nir_graph.nodes.get(post_key)
+            if pre_node is None or post_node is None:
+                continue
+            if not isinstance(post_node, (nir.LIF, nir.CubaLIF)):
+                continue
+            if post_node.v_threshold.ndim != 0:
+                continue
+            if not pre_node.output_type:
+                continue
+            pre_shapes = [
+                v for v in pre_node.output_type.values() if v is not None
+            ]
+            if len(pre_shapes) != 1:
+                continue
+            pre_shape = np.asarray(pre_shapes[0]).reshape(-1)
+            if pre_shape.size == 0:
+                continue
+            target_shape = tuple(int(d) for d in pre_shape)
+            if isinstance(post_node, nir.CubaLIF):
+                post_node.tau_syn = np.broadcast_to(
+                    post_node.tau_syn, target_shape
+                ).copy()
+                post_node.tau_mem = np.broadcast_to(
+                    post_node.tau_mem, target_shape
+                ).copy()
+                post_node.r = np.broadcast_to(
+                    post_node.r, target_shape
+                ).copy()
+                post_node.v_leak = np.broadcast_to(
+                    post_node.v_leak, target_shape
+                ).copy()
+                post_node.v_threshold = np.broadcast_to(
+                    post_node.v_threshold, target_shape
+                ).copy()
+                post_node.v_reset = np.broadcast_to(
+                    post_node.v_reset, target_shape
+                ).copy()
+                post_node.w_in = np.broadcast_to(
+                    post_node.w_in, target_shape
+                ).copy()
+            else:
+                post_node.tau = np.broadcast_to(
+                    post_node.tau, target_shape
+                ).copy()
+                post_node.r = np.broadcast_to(
+                    post_node.r, target_shape
+                ).copy()
+                post_node.v_leak = np.broadcast_to(
+                    post_node.v_leak, target_shape
+                ).copy()
+                post_node.v_threshold = np.broadcast_to(
+                    post_node.v_threshold, target_shape
+                ).copy()
+                post_node.v_reset = np.broadcast_to(
+                    post_node.v_reset, target_shape
+                ).copy()
+            post_node.input_type = {"input": np.array(target_shape)}
+            post_node.output_type = {"output": np.array(target_shape)}
+            changed = True
+
+
 def export_to_nir(
     module: torch.nn.Module,
     sample_data: torch.Tensor,
@@ -295,6 +363,8 @@ def export_to_nir(
         model_fwd_args=model_fwd_args,
         ignore_dims=ignore_dims,
     )
+    # Broadcast scalar neuron parameters to inferred layer shapes before type checking
+    _broadcast_scalar_neuron_nodes(nir_graph)
     # ensure node input and output types are fully defined
     nir_graph.infer_types()
     return nir_graph
